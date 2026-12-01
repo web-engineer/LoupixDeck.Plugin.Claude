@@ -21,14 +21,15 @@ Anthropic. Claude is a trademark of Anthropic.
 
 | Feature | macOS | Windows | Linux |
 |---|---|---|---|
-| Open, New Code session, Continue last | Desktop app (deep link) or browser | Desktop app (deep link) or browser | Browser only |
-| Quick entry | Yes | Yes | `No desktop app` (needs the desktop app on every OS) |
+| Open, New Code session, Continue last | Desktop app (deep link) or browser | Desktop app (deep link) or browser | Desktop app (deep link) or browser |
+| Quick entry | Yes | Yes | With the desktop app; otherwise `No desktop app` |
 | Current state key: state and project name | Yes | Yes | Yes |
-| Current state key: tap focuses the session | Yes | Desktop app sessions only; otherwise the key shows the session name | Key shows the session name |
+| Current state key: tap focuses the session | Yes | Desktop app sessions only; otherwise the key shows the session name | Desktop app sessions only; otherwise the key shows the session name |
 | Usage keys | Yes | Yes | Yes |
 
-Deep links (`claude://`) need the Claude desktop app, which exists for macOS and
-Windows. Without it:
+Deep links (`claude://`) need the Claude desktop app. On Linux the plugin counts it
+as installed when something handles `claude://` links (`xdg-mime query default
+x-scheme-handler/claude`), since the host opens them through `xdg-open`. Without it:
 
 - `Claude.Open` falls back to `https://claude.ai/new`.
 - `Claude.NewCodeSession` and `Claude.ContinueLast` fall back to `https://claude.ai/code`.
@@ -186,7 +187,8 @@ Focusing:
 - **Windows.** Only sessions started from the Claude desktop app are focused
   (via `claude://code/needs-input`). For anything else the key shows the session
   name instead of focusing a window.
-- **Linux.** The key never focuses a window; it shows the session name.
+- **Linux.** As on Windows: only sessions started from the Claude desktop app are
+  focused (via `claude://code/needs-input`); otherwise the key shows the session name.
 
 ### Usage keys
 

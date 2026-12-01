@@ -4,7 +4,7 @@ using LoupixDeck.PluginSdk;
 namespace LoupixDeck.Plugin.Claude.Platform;
 
 /// <summary>
-/// What this machine has of Claude: the desktop app (macOS / Windows) with its <c>claude://</c>
+/// What this machine has of Claude: the desktop app (macOS / Windows / Linux) with its <c>claude://</c>
 /// deep links, or only the web app. Everything the launcher commands do funnels through here so
 /// the per-OS branches live in one place.
 /// </summary>
@@ -72,6 +72,13 @@ internal static class ClaudeApp
                 var local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
                 return Directory.Exists(Path.Combine(local, "AnthropicClaude"))
                        || File.Exists(Path.Combine(local, "Programs", "Claude", "Claude.exe"));
+            }
+
+            if (OperatingSystem.IsLinux())
+            {
+                // Deep links go through xdg-open, so the app counts as installed when something
+                // handles claude:// links (the desktop app registers itself for them).
+                return !string.IsNullOrEmpty(Capture("xdg-mime", "query", "default", "x-scheme-handler/claude"));
             }
         }
         catch
