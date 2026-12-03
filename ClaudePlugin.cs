@@ -62,6 +62,13 @@ public sealed class ClaudePlugin : LoupixPlugin, IPluginSettingsPage
     internal bool WaitingEnabled => _host.Settings.Get(AlertWaitingKey, true);
     internal string QuickEntryShortcut => _host.Settings.Get(QuickEntryKey, ClaudeApp.DefaultQuickEntryShortcut) ?? string.Empty;
 
+    // The usage client's last numbers and backoff, kept across restarts next to the plugin, apart from
+    // settings.json so the user's settings are not rewritten on every poll.
+    private static string? UsageStatePath =>
+        Path.GetDirectoryName(typeof(ClaudePlugin).Assembly.Location) is { Length: > 0 } dir
+            ? Path.Combine(dir, "usage-state.json")
+            : null;
+
     private string SessionsDirectory =>
         _host.Settings.Get(SessionsDirKey, string.Empty) is { Length: > 0 } dir ? dir : SessionMonitor.DefaultDirectory;
 
@@ -70,7 +77,7 @@ public sealed class ClaudePlugin : LoupixPlugin, IPluginSettingsPage
     public override void Initialize(IPluginHost host)
     {
         _host = host;
-        _usage = new UsageClient(host.Logger, () => host.Settings.Get<string>(AccessTokenKey));
+        _usage = new UsageClient(host.Logger, () => host.Settings.Get<string>(AccessTokenKey), UsageStatePath);
         _usage.Changed += RefreshUsageKeys;
         _usageGate = new DemandGate(() => UsageEnabled, StartUsage, StopUsage, UsageIdle);
 
@@ -250,7 +257,9 @@ public sealed class ClaudePlugin : LoupixPlugin, IPluginSettingsPage
 
     public void OnSettingsSaved()
     {
-        // Workers restart lazily from the next key render with the new settings.
+        // Workers restart lazily from the next key render with the new settings. A failed usage lookup is
+        // retried at once (unless rate limited), so a new token shows up without waiting.
+        _usage.MarkDue();
         _usageGate.Reset();
         _sessionsGate.Reset();
 
@@ -269,12 +278,16 @@ public sealed class ClaudePlugin : LoupixPlugin, IPluginSettingsPage
         if (token is null) return source;
 
         var snapshot = await _usage.RefreshAsync().ConfigureAwait(false);
-        if (!snapshot.HasData) return $"Token from {source}, but the lookup failed: {snapshot.Error}";
+        var limited = _usage.RateLimitedUntil is { } until && until > DateTimeOffset.Now
+            ? $"Rate limited until {until.ToLocalTime():HH:mm}, not asked again. "
+            : string.Empty;
+        if (!snapshot.HasData) return $"Token from {source}. {limited}The lookup failed: {snapshot.Error}";
 
         var now = DateTimeOffset.Now;
         var five = snapshot.FiveHour is { } f ? $"5-hour window {f.Utilization:0}% used, resets in {f.ResetsIn(now)}" : "5-hour window not reported";
         var seven = snapshot.SevenDay is { } s ? $"7-day window {s.Utilization:0}% used, resets in {s.ResetsIn(now)}" : "7-day window not reported";
-        return $"Token from {source}. {five}; {seven}.";
+        var stale = snapshot.Error is { } error ? $" Last values; latest lookup: {error}." : string.Empty;
+        return $"Token from {source}. {limited}{five}; {seven}.{stale}";
     }
 
     private Task<string> ListSessionsAsync()
